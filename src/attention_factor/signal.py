@@ -71,3 +71,39 @@ def attention_score(
     """
     aai = abnormal_attention(views, lookback=lookback, min_history=min_history)
     return cross_sectional_zscore(aai, winsor=winsor)
+
+
+def momentum_12_1(prices: pd.DataFrame) -> pd.DataFrame:
+    """Classic 12-1 momentum: return from 12 months ago to 1 month ago.
+
+    The most recent month is skipped to avoid contaminating momentum with
+    short-term reversal. Computable at month-end t with no look-ahead.
+    """
+    return prices.shift(1) / prices.shift(12) - 1.0
+
+
+def neutralize(score: pd.DataFrame, control: pd.DataFrame, winsor: float = 3.0) -> pd.DataFrame:
+    """Cross-sectionally orthogonalise ``score`` against a ``control`` factor.
+
+    Each month we regress the score on the control across names (with an
+    implicit intercept) and keep the residual, then re-z-score it. The result is
+    the part of the attention signal that is *not* explained by the control —
+    e.g. residual attention after removing momentum. No look-ahead: every month
+    uses only that month's cross-section.
+    """
+    control = control.reindex(columns=score.columns)
+    rows: dict[pd.Timestamp, pd.Series] = {}
+    for t in score.index:
+        s = score.loc[t]
+        c = control.loc[t] if t in control.index else pd.Series(np.nan, index=score.columns)
+        mask = s.notna() & c.notna()
+        out = pd.Series(np.nan, index=score.columns)
+        if mask.sum() >= 4:
+            sd = s[mask] - s[mask].mean()
+            cd = c[mask] - c[mask].mean()
+            var = float((cd**2).sum())
+            beta = float((cd * sd).sum() / var) if var > 0 else 0.0
+            out[mask] = sd - beta * cd
+        rows[t] = out
+    resid = pd.DataFrame(rows).T.reindex(columns=score.columns)
+    return cross_sectional_zscore(resid, winsor=winsor)

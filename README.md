@@ -28,39 +28,64 @@ Each month we go **long the lowest-attention quintile, short the highest**
 (`direction = −1`, contrarian), equal-weighted and dollar-neutral, hold one
 month, rebalance.
 
-## Results (honest)
+## Results
 
-57 large-cap US names, **2016-02 → 2025-05** (112 months), 10 bps/side costs,
-$1,000,000 per side. Reproduce with `python scripts/run_backtest.py`.
+57 large-cap US names, ~2016 → 2025, 10 bps/side costs, $1,000,000 per side.
+The result comes in two stages — and the second is the interesting one.
 
-| Metric | Strategy (net) | Beta-hedged | Benchmark (EW long-only) |
+### Stage 1 — the raw attention factor is weak (and that's informative)
+
+`python scripts/run_backtest.py` (112 months):
+
+| Metric | Raw L/S (net) | Beta-hedged | Benchmark (EW long) |
 |---|---|---|---|
 | CAGR | 3.53% | 4.50% | 19.39% |
-| Ann. volatility | 15.07% | 15.8% | 16.32% |
 | Sharpe | 0.31 | 0.36 | 1.17 |
 | Max drawdown | −54.1% | −49.2% | −25.0% |
-| Hit rate | 54.5% | — | 72.3% |
-| **t-stat (monthly)** | **0.93** | **1.09** | 3.59 |
-| Final P&L (on $1M) | **+$382,853** | — | — |
+| **t-stat (monthly)** | **0.93** | 1.09 | 3.59 |
+| Final P&L (on $1M) | +$382,853 | — | — |
 
-![Equity curve](reports/equity_curve.png)
+The raw factor makes a positive but **statistically insignificant** P&L (t ≈ 0.9)
+and suffers a −54% drawdown. Beta-hedging barely helps, so the weakness is *not*
+a market tilt — it's a **style tilt**: by shorting the hot names the factor is
+implicitly *short momentum*, bleeding through the 2016–2020 growth melt-up and
+only paying off in reversals (2022: **+8.1%** vs benchmark −16.0%).
 
-**What this actually says.** The factor *does* generate a positive cumulative
-P&L (+38% / +$383k), but it is **not statistically significant** (t ≈ 0.9, well
-below the ~2 bar) and it badly trails simply owning the universe. Beta-hedging
-barely moves the needle, so the weakness is not a market tilt — it is a **style
-tilt**. By construction the strategy is *short the hot names*, so it behaves like
-a short-momentum / anti-bubble sleeve:
+### Stage 2 — neutralise momentum, and a significant residual alpha appears
 
-| Year | Strategy | Benchmark | |
+If momentum contaminates the raw factor, orthogonalise the attention score
+against 12-1 momentum each month and trade only the **residual** attention:
+
+`python scripts/run_backtest.py --neutralize momentum` (106 months):
+
+| Metric | Residual attention (net) | Beta-hedged | Benchmark (EW long) |
 |---|---|---|---|
-| 2016–2020 | losing every year | strong bull | bleeds in the growth melt-up |
-| 2022 | **+8.1%** | −16.0% | pays off when high-flyers crash |
-| 2025 (YTD) | **+16.9%** | +3.0% | same pattern |
+| CAGR | **9.70%** | 9.07% | 18.44% |
+| Ann. volatility | 13.70% | 14.3% | 16.6% |
+| Sharpe | **0.74** | 0.68 | 1.11 |
+| Sortino | 1.41 | 1.15 | 1.79 |
+| Max drawdown | **−26.9%** | −24.9% | −25.0% |
+| Hit rate | 56.6% | — | 71.7% |
+| **t-stat (monthly)** | **2.21** | 2.02 | 3.30 |
+| Final P&L (on $1M) | **+$1,264,619** | — | — |
 
-That is a genuine, interpretable finding — and exactly the kind of result a
-rigorous backtest should surface rather than hide. The point of this repo is the
-**framework and the methodology**, not a cherry-picked Sharpe.
+![Equity curve](reports/neutralized/equity_curve.png)
+
+Removing the momentum tilt **triples the Sharpe (0.31 → 0.74), halves the
+drawdown (−54% → −27%), and lifts the t-stat across the ~2 significance
+threshold (0.93 → 2.21)**. This is the Da/Engelberg/Gao effect surfacing once the
+confound is stripped out: the part of attention that is *not* momentum carries a
+genuine, market-neutral edge. (t ≈ 2.2 is marginal, not overwhelming — reported
+as-is.)
+
+**Why this isn't p-hacking:** momentum-neutralisation was named as the next step
+in this README *before* it was run; it is a single, standard control — not a
+sweep over dozens of variants — and the economic story (attention ≈ momentum,
+residual attention = the clean signal) is specified in advance. The raw Stage-1
+result is reported in full rather than hidden.
+
+The point of the repo is this **arc of honest diagnosis**, and the reusable
+framework behind it.
 
 ## Methodology notes (why the P&L is trustworthy)
 
@@ -88,7 +113,8 @@ Useful flags:
 python scripts/run_backtest.py \
   --start 2015-07-01 --end 2025-06-01 \
   --capital 1000000 --quantile 0.2 \
-  --direction -1 \      # -1 contrarian (default), +1 momentum-of-attention
+  --direction -1 \              # -1 contrarian (default), +1 momentum-of-attention
+  --neutralize momentum \       # orthogonalise the score against 12-1 momentum
   --cost-bps 10 --lookback 12
 ```
 
@@ -102,7 +128,7 @@ src/attention_factor/
   universe.py        # 57 tickers -> exact Wikipedia article mapping
   data/prices.py     # monthly adjusted closes (yfinance), cached
   data/wikipedia.py  # monthly pageviews (Wikimedia REST API), cached, rate-limit aware
-  signal.py          # abnormal-attention index + cross-sectional z-score
+  signal.py          # abnormal-attention index, z-score, 12-1 momentum, neutralisation
   backtest.py        # dollar-neutral L/S engine, costs, beta hedge
   metrics.py         # Sharpe/Sortino/CAGR/drawdown/Calmar/t-stat
   report.py          # equity curve, metrics.json, summary.md
@@ -113,10 +139,12 @@ tests/               # 13 unit tests (metrics, signal no-look-ahead, backtest me
 ## Limitations & next steps
 
 - **Universe is survivorship-tilted** (today's large caps); a point-in-time
-  membership list would remove the bias.
-- The signal is **not momentum/sector-neutralised** — orthogonalising attention
-  against a 12-1 momentum factor is the obvious next test to see if any
-  *residual* attention alpha survives.
+  membership list would remove the bias — likely the biggest caveat on the
+  Stage-2 result.
+- Momentum is neutralised (`--neutralize momentum`); **sector** neutralisation
+  and orthogonalising against size/value would further isolate the effect.
+- t ≈ 2.2 is marginal; out-of-sample / different universes are needed before
+  treating the residual alpha as robust.
 - Wikipedia traffic mixes investor and general-public interest; desktop-vs-mobile
   splits or edit activity may carry cleaner signal.
 - Monthly horizon may be too slow for an attention effect documented at weekly

@@ -39,3 +39,27 @@ def test_zscore_requires_two_names():
     f = _frame({"A": [1.0, np.nan], "B": [np.nan, np.nan]})
     z = signal.cross_sectional_zscore(f)
     assert z.iloc[0].isna().all()  # only one valid name -> all NaN
+
+
+def test_momentum_12_1_skips_recent_month():
+    idx = pd.date_range("2018-01-01", periods=14, freq="MS")
+    prices = pd.DataFrame({"A": np.arange(1.0, 15.0)}, index=idx)
+    mom = signal.momentum_12_1(prices)
+    # At month index 13 (14th row): price[12]/price[1] - 1 = 13/2 - 1.
+    assert np.isclose(mom["A"].iloc[13], 13.0 / 2.0 - 1.0)
+    assert mom["A"].iloc[:12].isna().all()  # need 12m history
+
+
+def test_neutralize_removes_control_correlation():
+    rng = np.random.default_rng(1)
+    idx = pd.date_range("2018-01-01", periods=8, freq="MS")
+    cols = [f"T{i}" for i in range(10)]
+    control = pd.DataFrame(rng.standard_normal((8, 10)), index=idx, columns=cols)
+    # Score is strongly driven by control plus noise; residual should be ~orthogonal.
+    score = 2.0 * control + 0.1 * pd.DataFrame(
+        rng.standard_normal((8, 10)), index=idx, columns=cols
+    )
+    resid = signal.neutralize(score, control)
+    for t in idx:
+        corr = np.corrcoef(resid.loc[t].values, control.loc[t].values)[0, 1]
+        assert abs(corr) < 1e-9  # residual carries no linear control exposure

@@ -38,6 +38,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--cost-bps", type=float, default=10.0)
     p.add_argument("--lookback", type=int, default=12,
                    help="Attention-baseline window in months.")
+    p.add_argument("--neutralize", choices=("none", "momentum"), default="none",
+                   help="Orthogonalise the attention score against 12-1 momentum.")
     p.add_argument("--data-dir", default="data")
     p.add_argument("--out-dir", default="reports")
     return p.parse_args(argv)
@@ -66,6 +68,10 @@ def main(argv: list[str] | None = None) -> int:
 
     print("[3/4] Building attention score and running backtest ...")
     score = signal.attention_score(views, lookback=args.lookback)
+    if args.neutralize == "momentum":
+        mom = signal.momentum_12_1(prices.reindex(index=idx, columns=common))
+        score = signal.neutralize(score, mom)
+        print("      score orthogonalised against 12-1 momentum")
     result = run_backtest(
         score, rets,
         quantile=args.quantile,
