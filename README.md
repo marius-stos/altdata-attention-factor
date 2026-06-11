@@ -131,6 +131,7 @@ year P&L and a full metrics table.
 ```bash
 pip install -r requirements-dashboard.txt   # dash, dash-bootstrap-components, plotly
 python dashboard/app.py                      # open http://127.0.0.1:8050
+PORT=8060 python dashboard/app.py            # ...or pick another port
 ```
 
 It reads the cached `data/`; run the backtest once first (or let the first
