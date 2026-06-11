@@ -20,6 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]
+dashboard = ["dash>=2.16", "dash-bootstrap-components>=1.5", "plotly>=5.18"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

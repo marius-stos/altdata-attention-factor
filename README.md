@@ -104,7 +104,7 @@ framework behind it.
 ```bash
 pip install -r requirements.txt          # pandas, numpy, yfinance, requests, matplotlib
 python scripts/run_backtest.py           # fetches data (cached), writes reports/
-pytest -q                                # 13 tests
+pytest -q                                # 15 tests
 ```
 
 Useful flags:
@@ -121,6 +121,21 @@ python scripts/run_backtest.py \
 Outputs land in `reports/`: `equity_curve.png`, `metrics.json`,
 `monthly_returns.csv`, `summary.md`.
 
+## Interactive dashboard
+
+A Dash app re-runs the backtest live as you change the controls (momentum
+neutralisation, contrarian vs momentum, quantile, costs, baseline window,
+capital) and shows KPI cards, equity curves, the underwater drawdown, calendar-
+year P&L and a full metrics table.
+
+```bash
+pip install -r requirements-dashboard.txt   # dash, dash-bootstrap-components, plotly
+python dashboard/app.py                      # open http://127.0.0.1:8050
+```
+
+It reads the cached `data/`; run the backtest once first (or let the first
+launch fetch the data).
+
 ## Project layout
 
 ```
@@ -132,8 +147,9 @@ src/attention_factor/
   backtest.py        # dollar-neutral L/S engine, costs, beta hedge
   metrics.py         # Sharpe/Sortino/CAGR/drawdown/Calmar/t-stat
   report.py          # equity curve, metrics.json, summary.md
-scripts/run_backtest.py
-tests/               # 13 unit tests (metrics, signal no-look-ahead, backtest mechanics)
+scripts/run_backtest.py   # CLI entry point
+dashboard/app.py          # interactive Dash dashboard
+tests/                    # 15 unit tests (metrics, signal no-look-ahead, backtest mechanics)
 ```
 
 ## Limitations & next steps
